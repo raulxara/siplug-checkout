@@ -8,14 +8,6 @@ import { ValidatePagSeguroWebhookDtoOut } from './dtos/validate-pagseguro-webhoo
 export class ValidatePagSeguroWebhookService {
   exec(dtoIn: ValidatePagSeguroWebhookDtoIn): ValidatePagSeguroWebhookDtoOut {
     if (dtoIn.xAuthenticityToken === null) {
-      if (dtoIn.signatureMode === 'optional') {
-        return new ValidatePagSeguroWebhookDtoOut(
-          false,
-          true,
-          'x-authenticity-token was not received and signature mode is optional',
-        );
-      }
-
       throw new Error('x-authenticity-token header is required');
     }
 
@@ -31,6 +23,7 @@ export class ValidatePagSeguroWebhookService {
   }
 
   private safeCompare(valueA: string, valueB: string): boolean {
+    if (!/^[a-f0-9]{64}$/i.test(valueA)) return false;
     const bufferA = Buffer.from(valueA, 'hex');
     const bufferB = Buffer.from(valueB, 'hex');
 

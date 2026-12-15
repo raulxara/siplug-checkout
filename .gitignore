@@ -3,6 +3,22 @@ node_modules
 .env
 
 /generated/prisma
-
 dist/
 .docker/mysql/data/
+# Local configuration, credentials and database files
+.env.*
+!.env.example
+*.private.env
+.docker/mysql/
+*.dump
+/*.sql
+*.sql.gz
+*.sql.zip
+*.sqlite
+*.sqlite3
+*.pem
+*.p12
+*.pfx
+*.key
+auth.json
+.npmrc

@@ -114,23 +114,29 @@ export class CheckoutGeneralSettingsService {
       expiresAt: string | null;
     },
   ) {
+    // Authenticated integrations may explicitly keep the account's currency.
+    // Environment, expiration and PayPal capture/return URLs remain server-owned.
+    const accountCurrency = input.config?.currencyPolicy === 'account';
+    if (accountCurrency && !['USD', 'BRL', 'EUR'].includes(input.currency))
+      throw new BadRequestException('Moeda da conta não suportada.');
     if (!(config as Record<string, unknown> | null)?.checkoutSettings) {
       const safeConfig = { ...(input.config ?? {}) };
       delete safeConfig.checkoutSettingsSnapshot;
       return { ...input, config: safeConfig };
     }
     const settings = this.read(config);
+    const currency = accountCurrency ? input.currency : settings.currency;
     const expiresAt = new Date(
       Date.now() + settings.sessionDurationMinutes * 60000,
     ).toISOString();
     return {
-      currency: settings.currency,
+      currency,
       successUrl: settings.successUrl,
       cancelUrl: settings.cancelUrl,
       expiresAt,
       config: {
         ...(input.config ?? {}),
-        ...this.snapshot(settings, expiresAt),
+        ...this.snapshot(settings, expiresAt, currency),
       },
     };
   }
@@ -138,6 +144,7 @@ export class CheckoutGeneralSettingsService {
   private static snapshot(
     settings: CheckoutGeneralSettings,
     expiresAt: string,
+    currency: string,
   ) {
     return {
       environment: settings.environment,
@@ -148,7 +155,7 @@ export class CheckoutGeneralSettingsService {
       redirectUrl: settings.successUrl,
       backUrl: settings.successUrl,
       checkoutSettingsSnapshot: {
-        currency: settings.currency,
+        currency,
         environment: settings.environment,
         successUrl: settings.successUrl,
         cancelUrl: settings.cancelUrl,

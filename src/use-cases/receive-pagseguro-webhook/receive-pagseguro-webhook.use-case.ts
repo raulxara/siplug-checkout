@@ -84,7 +84,7 @@ export class ReceivePagSeguroWebhookUseCase {
       const normalizedDtoOut = this.normalizePagSeguroWebhookService.exec(
         new NormalizePagSeguroWebhookDtoIn({
           payload: dtoIn.payload,
-          headers: dtoIn.headers,
+          headers: { 'content-type': 'application/json' },
         }),
       );
 

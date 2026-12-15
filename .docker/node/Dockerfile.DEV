@@ -1,12 +1,15 @@
-FROM node:20-alpine
+FROM node:22-alpine
 
 WORKDIR /usr/src/app
 
 COPY package*.json ./
 
-RUN npm install
+RUN npm ci
 
 COPY . .
+
+# Generate the client without opening a database connection or embedding local secrets.
+RUN DATABASE_URL=mysql://build:build@localhost:3306/build npx prisma generate
 
 EXPOSE 3000
 

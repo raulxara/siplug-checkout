@@ -40,7 +40,8 @@ export class ValidateStripeWebhookService {
     const timestampPart = parts.find((part) => part.startsWith('t='));
     const signatureParts = parts.filter((part) => part.startsWith('v1='));
 
-    if (!timestampPart) {
+    if (!timestampPart || !/^t=\d{10}$/.test(timestampPart) ||
+        parts.filter(p => p.startsWith('t=')).length !== 1) {
       throw new Error('Stripe signature timestamp not found');
     }
 
@@ -67,12 +68,13 @@ export class ValidateStripeWebhookService {
     const currentTimestamp = Math.floor(Date.now() / 1000);
     const difference = Math.abs(currentTimestamp - params.timestamp);
 
-    if (difference > params.toleranceInSeconds) {
+    if (!Number.isFinite(params.toleranceInSeconds) || difference > Math.min(params.toleranceInSeconds, 300)) {
       throw new Error('Stripe webhook timestamp is outside tolerance');
     }
   }
 
   private safeCompare(valueA: string, valueB: string): boolean {
+    if (!/^[a-f0-9]{64}$/i.test(valueA)) return false;
     const bufferA = Buffer.from(valueA, 'hex');
     const bufferB = Buffer.from(valueB, 'hex');
 

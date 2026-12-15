@@ -1,3 +1,5 @@
+import { ApplyPayPalRefundService } from '../../modules/payment-transactions/services/apply-paypal-refund.service';
+import { isPayPalRefund } from '../../modules/payment-transactions/services/paypal-refund-total';
 import { ActualPaymentMethodService } from '../../modules/payment-transactions/services/actual-payment-method.service';
 import { assertSettlement } from '../../modules/hosted-orders/services/settlement-policy';
 import { Injectable } from '@nestjs/common';
@@ -68,19 +70,21 @@ export class ProcessPaymentWebhookEventUseCase {
     private readonly dispatchPaymentSplitToGatewayUseCase: DispatchPaymentSplitToGatewayUseCase,
     private readonly markNativePaymentSplitAsTransferredService: MarkNativePaymentSplitAsTransferredService,
     private readonly handleUseCaseExceptionService: HandleUseCaseExceptionService,
+    private readonly applyPayPalRefundService: ApplyPayPalRefundService,
   ) {}
 
   async exec(
     dtoIn: ProcessPaymentWebhookEventDtoIn,
   ): Promise<ProcessPaymentWebhookEventDtoOut> {
-    try {
-      const processingEvent = await this.markPaymentWebhookEventAsProcessingService.exec(
+    // A competing delivery must never mark the owner's event as failed.
+    const processingEvent = await this.markPaymentWebhookEventAsProcessingService.exec(
         new MarkPaymentWebhookEventAsProcessingDtoIn({
           _id: dtoIn.paymentWebhookEventId,
           source: 'ProcessPaymentWebhookEventUseCase.processing',
         }),
       );
 
+    try {
       const paymentTransaction = await this.resolvePaymentTransaction(
         dtoIn.normalizedEvent,
       );
@@ -153,8 +157,9 @@ export class ProcessPaymentWebhookEventUseCase {
         );
       }
 
-      const updatedTransactionDtoOut =
-        await this.updatePaymentTransactionService.exec(
+      const updatedTransactionDtoOut = isPayPalRefund(dtoIn.normalizedEvent)
+        ? { paymentTransaction: await this.applyPayPalRefundService.exec(paymentTransaction._id, paymentTransaction.apiCredentialId!, dtoIn.normalizedEvent) }
+        : await this.updatePaymentTransactionService.exec(
           new UpdatePaymentTransactionDtoIn({
             _id: paymentTransaction._id,
 
@@ -633,6 +638,10 @@ export class ProcessPaymentWebhookEventUseCase {
     const now = new Date().toISOString();
     const event = params.event;
     const paymentTransaction = params.paymentTransaction;
+
+    // A delayed settlement must not resurrect a reversed payment or replace its refund reference.
+    if (['partially_refunded', 'refunded', 'chargeback'].includes(paymentTransaction.status)
+      && ['pending', 'authorized', 'paid', 'invoice_paid'].includes(event.canonicalStatus)) return null;
 
     switch (event.canonicalStatus) {
       case 'pending':

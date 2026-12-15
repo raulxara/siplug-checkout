@@ -86,6 +86,49 @@ describe('Company checkout configuration', () => {
       jest.useRealTimers();
     }
   });
+  it.each(['USD', 'BRL', 'EUR'])(
+    'preserves account currency %s without overriding server controls',
+    (currency) => {
+      const result = Settings.apply(
+        { checkoutSettings: values },
+        {
+          currency,
+          successUrl: 'https://other.example',
+          cancelUrl: null,
+          expiresAt: null,
+          config: { currencyPolicy: 'account', environment: 'production' },
+        },
+      );
+      expect(result).toMatchObject({
+        currency,
+        successUrl: values.successUrl,
+        config: {
+          environment: 'sandbox',
+          checkoutSettingsSnapshot: { currency, environment: 'sandbox' },
+        },
+      });
+      expect(
+        Settings.transactionConfig(result.config, {
+          environment: 'production',
+        }),
+      ).toMatchObject({
+        environment: 'sandbox',
+        checkoutSettingsSnapshot: { currency },
+      });
+    },
+  );
+  it('rejects unsupported account currency even without company defaults', () => {
+    for (const config of [{}, { checkoutSettings: values }])
+      expect(() =>
+        Settings.apply(config, {
+          currency: 'BTC',
+          successUrl: null,
+          cancelUrl: null,
+          expiresAt: null,
+          config: { currencyPolicy: 'account' },
+        }),
+      ).toThrow();
+  });
   it('does not accept a forged snapshot on unconfigured companies', () => {
     const result = Settings.apply(
       {},

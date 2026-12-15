@@ -18,15 +18,6 @@ export class ValidatePayPalWebhookService {
   ): Promise<ValidatePayPalWebhookDtoOut> {
     const webhookId = dtoIn.webhookId;
 
-    if (webhookId === null && dtoIn.authMode === 'optional') {
-      return new ValidatePayPalWebhookDtoOut(
-        false,
-        true,
-        'paypal webhookId was not configured and auth mode is optional',
-        null,
-      );
-    }
-
     if (webhookId === null) {
       throw new Error('PayPal webhookId is required to validate webhook signature');
     }
@@ -48,17 +39,6 @@ export class ValidatePayPalWebhookService {
       ['paypal-auth-algo', authAlgo],
     ].filter(([, value]) => value === null);
 
-    if (missingHeaders.length > 0 && dtoIn.authMode === 'optional') {
-      return new ValidatePayPalWebhookDtoOut(
-        false,
-        true,
-        `missing PayPal signature headers: ${missingHeaders
-          .map(([key]) => key)
-          .join(', ')}`,
-        null,
-      );
-    }
-
     if (missingHeaders.length > 0) {
       throw new Error(
         `missing PayPal signature headers: ${missingHeaders
@@ -67,6 +47,11 @@ export class ValidatePayPalWebhookService {
       );
     }
 
+    const time = Date.parse(transmissionTime ?? '');
+    if (!Number.isFinite(time) || Math.abs(Date.now() - time) > 300000 ||
+        !/^https:\/\/api(-m)?(\.sandbox)?\.paypal\.com$/.test(dtoIn.baseUrl)) {
+      throw new Error('Invalid PayPal transmission');
+    }
     const requestPayload = {
       auth_algo: authAlgo,
       cert_url: certUrl,
@@ -80,7 +65,7 @@ export class ValidatePayPalWebhookService {
     const response = await fetch(
       `${dtoIn.baseUrl}/v1/notifications/verify-webhook-signature`,
       {
-        method: 'POST',
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
         headers: {
           Accept: 'application/json',
           Authorization: `Bearer ${dtoIn.accessToken}`,

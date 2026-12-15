@@ -74,16 +74,21 @@ export class ReceiveMercadoPagoWebhookUseCase {
         queryParams: dtoIn.queryParams,
       });
 
-      if (this.shouldValidateMercadoPagoSignature(dtoIn)) {
-        await this.validateMercadoPagoWebhookService.exec(
-          new ValidateMercadoPagoWebhookDtoIn({
-            xSignature: dtoIn.xSignature,
-            xRequestId: dtoIn.xRequestId,
-            dataId: this.resolveSignatureDataId(dtoIn.queryParams),
-            webhookSecret: credentialData.webhookSecret,
-          }),
-        );
+      const signedId = dtoIn.queryParams['data.id'];
+      const bodyId = this.extractObject(dtoIn.payload, 'data')?.id;
+      if (typeof signedId !== 'string' || resourceId !== signedId ||
+          (bodyId !== undefined && String(bodyId) !== signedId)) {
+        throw new Error('Mercado Pago resource mismatch');
       }
+
+      await this.validateMercadoPagoWebhookService.exec(
+        new ValidateMercadoPagoWebhookDtoIn({
+          xSignature: dtoIn.xSignature,
+          xRequestId: dtoIn.xRequestId,
+          dataId: signedId,
+          webhookSecret: credentialData.webhookSecret,
+        }),
+      );
 
       const mercadoPagoResource = await this.resolveMercadoPagoResource({
         resourceType,
@@ -97,7 +102,7 @@ export class ReceiveMercadoPagoWebhookUseCase {
           payload: dtoIn.payload,
           payment: mercadoPagoResource.payment,
           preapproval: mercadoPagoResource.preapproval,
-          headers: dtoIn.headers,
+          headers: { 'content-type': 'application/json' },
           queryParams: dtoIn.queryParams,
         }),
       );
@@ -247,26 +252,6 @@ export class ReceiveMercadoPagoWebhookUseCase {
     }
   }
 
-  private shouldValidateMercadoPagoSignature(
-    dtoIn: ReceiveMercadoPagoWebhookDtoIn,
-  ): boolean {
-    if (dtoIn.devSkipSignature !== true) {
-      return true;
-    }
-
-    const appEnv = String(
-      process.env.APP_ENV ?? process.env.NODE_ENV ?? '',
-    )
-      .trim()
-      .toLowerCase();
-
-    const isLocalEnvironment = ['local', 'development', 'dev', 'test'].includes(
-      appEnv,
-    );
-
-    return !isLocalEnvironment;
-  }
-
   private resolveResourceType(params: {
     payload: Record<string, unknown>;
     queryParams: Record<string, unknown>;
@@ -337,7 +322,7 @@ export class ReceiveMercadoPagoWebhookUseCase {
   }> {
     if (params.resourceType === 'authorized_payment') {
       const response = await fetch(`${params.baseUrl}/authorized_payments/${encodeURIComponent(params.resourceId)}`, {
-        headers: { Authorization: `Bearer ${params.accessToken}` }, signal: AbortSignal.timeout(10000),
+        headers: { Authorization: `Bearer ${params.accessToken}` }, redirect: 'error', signal: AbortSignal.timeout(10000),
       });
       if (!response.ok) throw new Error(`Mercado Pago invoice request failed: ${response.status}`);
       const invoice = await response.json() as Record<string, unknown>;
@@ -364,7 +349,7 @@ export class ReceiveMercadoPagoWebhookUseCase {
     const response = await fetch(
       `${params.baseUrl}/preapproval/${encodeURIComponent(params.resourceId)}`,
       {
-        method: 'GET',
+        method: 'GET', redirect: 'error', signal: AbortSignal.timeout(10000),
         headers: {
           Authorization: `Bearer ${params.accessToken}`,
           'Content-Type': 'application/json',
@@ -652,6 +637,7 @@ export class ReceiveMercadoPagoWebhookUseCase {
       this.extractString(config, 'base_url') ??
       'https://api.mercadopago.com';
 
+    if (baseUrl.replace(/\/+$/, '') !== 'https://api.mercadopago.com') throw new Error('Invalid Mercado Pago origin');
     return {
       accessToken,
       webhookSecret,
@@ -725,22 +711,6 @@ export class ReceiveMercadoPagoWebhookUseCase {
     const stringValue = String(value).trim();
 
     return stringValue === '' ? null : stringValue;
-  }
-
-  private resolveSignatureDataId(
-    queryParams: Record<string, unknown>,
-  ): string | null {
-    const direct =
-      this.extractString(queryParams, 'data.id') ??
-      this.extractString(queryParams, 'id');
-
-    if (direct !== null) {
-      return direct;
-    }
-
-    const data = this.extractObject(queryParams, 'data');
-
-    return this.extractString(data, 'id');
   }
 
   private normalizeProvider(provider: unknown): string {

@@ -1,3 +1,4 @@
+import type { NormalizedPaymentWebhookEventDto } from '../../payment-webhook-events/dtos/normalized-payment-webhook-event.dto';
 import type { PaymentTransactionEntity } from './payment-transaction.entity';
 
 export type PaymentTransactionRow = {
@@ -60,6 +61,11 @@ export type PaymentTransactionRow = {
 };
 
 export interface IPaymentTransactionsRepository {
+  applyPayPalRefund(
+    paymentId: string,
+    credentialId: string,
+    event: NormalizedPaymentWebhookEventDto,
+  ): Promise<PaymentTransactionRow>;
   create(entity: PaymentTransactionEntity): Promise<PaymentTransactionEntity>;
 
   updateByUniqueId(

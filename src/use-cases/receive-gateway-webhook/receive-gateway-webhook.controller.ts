@@ -4,7 +4,6 @@ import {
   Controller,
   Headers,
   HttpCode,
-  Param,
   Post,
   Req,
 } from '@nestjs/common';
@@ -20,10 +19,9 @@ export class ReceiveGatewayWebhookController {
     private readonly receiveGatewayWebhookUseCase: ReceiveGatewayWebhookUseCase,
   ) {}
 
-  @Post(':gatewayProvider')
+  @Post('stripe')
   @HttpCode(200)
   async receive(
-    @Param('gatewayProvider') gatewayProvider: string,
     @Body() body: Record<string, unknown>,
     @Headers() headers: Record<string, string | string[] | undefined>,
     @Req() request: RawBodyRequest<Request>,
@@ -31,7 +29,7 @@ export class ReceiveGatewayWebhookController {
     try {
       const dtoOut = await this.receiveGatewayWebhookUseCase.exec(
         new ReceiveGatewayWebhookDtoIn({
-          gatewayProvider,
+          gatewayProvider: 'stripe',
           payload: body,
           headers,
           rawBody: request.rawBody ?? null,

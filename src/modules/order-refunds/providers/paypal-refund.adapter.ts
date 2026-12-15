@@ -26,6 +26,8 @@ export class PaypalRefundAdapter implements RefundAdapter {
     const latest = object(object(p.provider_response).latestWebhookPayload);
     if (!id && latest.event_type === 'PAYMENT.SALE.COMPLETED')
       id = 'sale:' + safeId(latest.resource?.id, /^[a-zA-Z0-9]+$/);
+    if (!id && latest.event_type === 'PAYMENT.SALE.REFUNDED')
+      id = 'sale:' + safeId(latest.resource?.sale_id, /^[a-zA-Z0-9]+$/);
     if (!id && latest.event_type === 'PAYMENT.CAPTURE.COMPLETED')
       id = 'capture:' + safeId(latest.resource?.id, /^[a-zA-Z0-9]+$/);
     if (!id) {
@@ -66,6 +68,39 @@ export class PaypalRefundAdapter implements RefundAdapter {
     )
       throw new Error('REFUND_PAYMENT_MISMATCH');
     const status = kind === 'sale' ? payment.state : payment.status;
+    if (kind === 'sale' && status === 'partially_refunded') {
+      // A refund webhook replaces the last sale webhook. Use it only to locate
+      // the refund; the amount and parent must be confirmed by PayPal's GET.
+      if (
+        latest.event_type !== 'PAYMENT.SALE.REFUNDED' ||
+        latest.resource?.sale_id !== value
+      )
+        throw new Error('REFUND_PAYMENT_REVIEW');
+      const refundId = safeId(latest.resource?.id, /^[a-zA-Z0-9]+$/);
+      const refunded = await this.http.json(
+        base + '/v1/payments/refund/' + refundId,
+        'GET',
+        headers,
+      );
+      const saleUpdated = Date.parse(payment.update_time);
+      const refundUpdated = Date.parse(refunded.update_time);
+      if (
+        refunded.id !== refundId ||
+        refunded.sale_id !== value ||
+        refunded.state !== 'completed' ||
+        refunded.amount?.currency !== p.currency ||
+        refunded.total_refunded_amount?.currency !== p.currency ||
+        !Number.isFinite(saleUpdated) ||
+        !Number.isFinite(refundUpdated) ||
+        saleUpdated !== refundUpdated
+      )
+        throw new Error('REFUND_PAYMENT_REVIEW');
+      const total = cents(refunded.total_refunded_amount?.value);
+      const amount = cents(refunded.amount?.total);
+      if (amount <= 0 || total < amount || total >= p.amount)
+        throw new Error('REFUND_PAYMENT_REVIEW');
+      return { id, refunded: total };
+    }
     // Without a reliable provider refunded total, never guess the remaining balance.
     if (!['completed', 'COMPLETED', 'refunded', 'REFUNDED'].includes(status))
       throw new Error('REFUND_PAYMENT_REVIEW');

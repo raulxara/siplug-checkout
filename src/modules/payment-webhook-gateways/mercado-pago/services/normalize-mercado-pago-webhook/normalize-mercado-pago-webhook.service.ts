@@ -43,20 +43,11 @@ export class NormalizeMercadoPagoWebhookService {
     }
 
     const metadata = this.getObject(payment, 'metadata') ?? {};
-    const payloadData = this.getObject(dtoIn.payload, 'data') ?? {};
-
-    const payloadType =
-      this.getString(dtoIn.payload, 'type') ??
-      this.getString(dtoIn.queryParams, 'type') ??
-      'payment';
-
-    const action =
-      this.getString(dtoIn.payload, 'action') ??
-      this.getString(dtoIn.queryParams, 'action') ??
-      `payment.${this.getString(payment, 'status') ?? 'updated'}`;
-
     const status = this.getString(payment, 'status');
-
+    const payloadType = 'payment';
+    const action = payloadType + '.' + (status ?? 'updated');
+    const revision = this.getString(payment, 'date_last_updated') ??
+      this.getString(payment, 'last_modified') ?? '';
     const gatewaySubscriptionId =
       this.resolvePaymentGatewaySubscriptionId(payment);
 
@@ -66,12 +57,7 @@ export class NormalizeMercadoPagoWebhookService {
     return new NormalizedPaymentWebhookEventDto({
       provider: 'mercado_pago',
 
-      eventId:
-        this.getString(dtoIn.payload, 'id') ??
-        this.getString(dtoIn.queryParams, 'id') ??
-        this.getString(payloadData, 'id') ??
-        `${payloadType}:${paymentId}:${action}:${status ?? 'unknown'}`,
-
+      eventId: [payloadType, paymentId, status, revision].join(':'),
       eventType: payloadType,
       eventAction: action,
       canonicalStatus: this.resolvePaymentCanonicalStatus(status),
@@ -199,29 +185,15 @@ export class NormalizeMercadoPagoWebhookService {
 
     const metadata = this.getObject(preapproval, 'metadata') ?? {};
     const autoRecurring = this.getObject(preapproval, 'auto_recurring') ?? {};
-    const payloadData = this.getObject(dtoIn.payload, 'data') ?? {};
-
-    const payloadType =
-      this.getString(dtoIn.payload, 'type') ??
-      this.getString(dtoIn.queryParams, 'type') ??
-      'preapproval';
-
     const status = this.getString(preapproval, 'status');
-
-    const action =
-      this.getString(dtoIn.payload, 'action') ??
-      this.getString(dtoIn.queryParams, 'action') ??
-      `preapproval.${status ?? 'updated'}`;
-
+    const payloadType = 'preapproval';
+    const action = payloadType + '.' + (status ?? 'updated');
+    const revision = this.getString(preapproval, 'date_last_updated') ??
+      this.getString(preapproval, 'last_modified') ?? '';
     return new NormalizedPaymentWebhookEventDto({
       provider: 'mercado_pago',
 
-      eventId:
-        this.getString(dtoIn.payload, 'id') ??
-        this.getString(dtoIn.queryParams, 'id') ??
-        this.getString(payloadData, 'id') ??
-        `${payloadType}:${preapprovalId}:${action}:${status ?? 'unknown'}`,
-
+      eventId: [payloadType, preapprovalId, status, revision].join(':'),
       eventType: payloadType,
       eventAction: action,
       canonicalStatus: this.resolvePreapprovalCanonicalStatus(status),

@@ -1,3 +1,5 @@
+import { connectRateLimiter } from './common/shared-rate-limit';
+import { apiBoundary } from './common/api-boundary';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -10,6 +12,12 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
   });
+
+  app.disable('x-powered-by');
+  app.set('trust proxy', false);
+  app.use(apiBoundary(process.env, await connectRateLimiter(process.env)));
+  app.useBodyParser('json', { limit: '1mb', inflate: false, type: (request) =>
+    /^\/(?:api\/v1\/webhooks|w\/p)(?:\/|$)/i.test(request.url ?? '') });
 
   app.setGlobalPrefix('api/v1', {
     exclude: [

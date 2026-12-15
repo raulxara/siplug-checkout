@@ -79,6 +79,11 @@ export class ReceivePayPalWebhookUseCase {
         dtoIn.apiCredentialId,
       );
 
+      if (!['paypal-transmission-id', 'paypal-transmission-time', 'paypal-transmission-sig',
+        'paypal-cert-url', 'paypal-auth-algo'].every(k => typeof dtoIn.headers[k] === 'string' &&
+          String(dtoIn.headers[k]).trim() && !String(dtoIn.headers[k]).includes(','))) {
+        throw new Error('Missing PayPal transmission headers');
+      }
       const accessToken = await this.createAccessToken(credentialData);
 
       const validationDtoOut = await this.validatePayPalWebhookService.exec(
@@ -92,10 +97,11 @@ export class ReceivePayPalWebhookUseCase {
         }),
       );
 
+      if (!validationDtoOut.valid || validationDtoOut.skipped) throw new Error('Unverified PayPal delivery');
       const normalizedDtoOut = this.normalizePayPalWebhookService.exec(
         new NormalizePayPalWebhookDtoIn({
             payload: dtoIn.payload,
-            headers: dtoIn.headers,
+            headers: { 'content-type': 'application/json' },
         }),
         );
 
@@ -330,10 +336,10 @@ export class ReceivePayPalWebhookUseCase {
       this.extractString(config, 'webhookId') ??
       this.extractString(config, 'webhook_id');
 
-    const webhookAuthMode =
-      this.extractString(config, 'webhookAuthMode') ??
-      this.extractString(config, 'webhook_auth_mode') ??
-      (webhookId === null ? 'optional' : 'required');
+    if (!webhookId || !/^https:\/\/api(-m)?(\.sandbox)?\.paypal\.com$/.test(baseUrl)) {
+      throw new Error('Invalid PayPal webhook configuration');
+    }
+    const webhookAuthMode = 'required';
 
     return {
       clientId,
@@ -353,7 +359,7 @@ export class ReceivePayPalWebhookUseCase {
     ).toString('base64');
 
     const response = await fetch(`${credentialData.baseUrl}/v1/oauth2/token`, {
-      method: 'POST',
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
       headers: {
         Accept: 'application/json',
         Authorization: `Basic ${basicAuth}`,

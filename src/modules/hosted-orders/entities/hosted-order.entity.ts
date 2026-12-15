@@ -1,4 +1,6 @@
+import type { InitialPayment } from '../services/initial-payment';
 export type HostedOrderResult = {
+  initialPayment?: InitialPayment | null;
   paymentSteps?: { kind: string; amount: number; status: string }[];
   nextPaymentType?: string | null;
   checkoutSessionId: string;

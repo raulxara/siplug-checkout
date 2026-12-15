@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { generateUniqueId } from '../../../common/utils/generate-unique-id.util';
@@ -118,12 +119,12 @@ export class UserCustomersRepository implements IUserCustomersRepository {
 
   async findByToken(token: string): Promise<UserCustomerRow | null> {
     const model = await this.prisma.userCustomer.findUnique({
-      where: {
-        token,
-      },
+      where: { token },
     });
-
-    return model ? this.toRow(model) : null;
+    if (!token || !model?.token) return null;
+    const actual = Buffer.from(token);
+    const expected = Buffer.from(model.token);
+    return actual.length === expected.length && timingSafeEqual(actual, expected) ? this.toRow(model) : null;
   }
 
   async getAll(): Promise<UserCustomerRow[]> {

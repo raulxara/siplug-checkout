@@ -1,3 +1,4 @@
+import { ReceiveStripeWebhookModule } from '../receive-stripe-webhook/receive-stripe-webhook.module';
 import { Module } from '@nestjs/common';
 
 import { UseCaseSupportModule } from '../../common/services/use-case-support/use-case-support.module';
@@ -10,6 +11,7 @@ import { ReceiveGatewayWebhookUseCase } from './receive-gateway-webhook.use-case
 
 @Module({
   imports: [
+    ReceiveStripeWebhookModule,
     ApiCredentialsModule,
     CheckoutSessionsModule,
     PaymentTransactionsModule,

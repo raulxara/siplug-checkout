@@ -29,9 +29,7 @@ export class MarkPaymentWebhookEventAsProcessingService {
     }
 
     if (current.status === 'processed') {
-      return new MarkPaymentWebhookEventAsProcessingDtoOut(
-        current as unknown as Record<string, unknown>,
-      );
+      throw new Error('Event already processed');
     }
 
     const newData = {

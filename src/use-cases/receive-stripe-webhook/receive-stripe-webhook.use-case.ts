@@ -59,7 +59,7 @@ export class ReceiveStripeWebhookUseCase {
       const normalizedDtoOut = this.normalizeStripeWebhookService.exec(
         new NormalizeStripeWebhookDtoIn({
           payload: dtoIn.payload,
-          headers: dtoIn.headers,
+          headers: { 'content-type': 'application/json' },
         }),
       );
 

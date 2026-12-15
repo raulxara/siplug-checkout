@@ -11,7 +11,7 @@ export class GetMercadoPagoPaymentService {
     const response = await fetch(
       `https://api.mercadopago.com/v1/payments/${encodeURIComponent(dtoIn.paymentId)}`,
       {
-        method: 'GET',
+        method: 'GET', redirect: 'error', signal: AbortSignal.timeout(10000),
         headers: {
           Authorization: `Bearer ${dtoIn.accessToken}`,
           'Content-Type': 'application/json',

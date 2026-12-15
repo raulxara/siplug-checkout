@@ -1,3 +1,4 @@
+import { ApplyPayPalRefundService } from './services/apply-paypal-refund.service';
 import { Module } from '@nestjs/common';
 import { BuildChangesHistoryService } from '../../common/services/changes-history/build-changes-history.service';
 import { PaymentTransactionsRepository } from './repositories/payment-transactions.repository';
@@ -15,6 +16,7 @@ import { GetAllPaymentTransactionsService } from './services/get-all-payment-tra
       provide: PAYMENT_TRANSACTIONS_REPOSITORY,
       useClass: PaymentTransactionsRepository,
     },
+    ApplyPayPalRefundService,
     BuildChangesHistoryService,
     CreatePaymentTransactionService,
     UpdatePaymentTransactionService,
@@ -25,6 +27,7 @@ import { GetAllPaymentTransactionsService } from './services/get-all-payment-tra
     GetAllPaymentTransactionsService,
   ],
   exports: [
+    ApplyPayPalRefundService,
     PAYMENT_TRANSACTIONS_REPOSITORY,
     CreatePaymentTransactionService,
     UpdatePaymentTransactionService,

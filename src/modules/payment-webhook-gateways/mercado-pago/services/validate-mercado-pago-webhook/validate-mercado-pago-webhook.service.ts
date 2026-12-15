@@ -11,6 +11,13 @@ export class ValidateMercadoPagoWebhookService {
   ): ValidateMercadoPagoWebhookDtoOut {
     const parsedSignature = this.parseSignature(dtoIn.xSignature);
 
+    const ts = parsedSignature.timestamp;
+    const ms = ts.length === 10 ? Number(ts) * 1000 : Number(ts);
+    if (!/^(?:\d{10}|\d{13})$/.test(ts) || Math.abs(Date.now() - ms) > 300000 ||
+      !dtoIn.dataId || !/^[a-z0-9_-]{1,255}$/i.test(dtoIn.dataId) ||
+      !/^[a-z0-9_-]{1,255}$/i.test(dtoIn.xRequestId)) {
+      throw new Error('Invalid Mercado Pago signed fields');
+    }
     const manifest = this.buildManifest({
       dataId: dtoIn.dataId,
       xRequestId: dtoIn.xRequestId,
@@ -62,11 +69,11 @@ export class ValidateMercadoPagoWebhookService {
     const timestampPart = parts.find((part) => part.startsWith('ts='));
     const signaturePart = parts.find((part) => part.startsWith('v1='));
 
-    if (!timestampPart) {
+    if (!timestampPart || parts.filter(x => x.startsWith('ts=')).length !== 1) {
       throw new Error('Mercado Pago signature timestamp not found');
     }
 
-    if (!signaturePart) {
+    if (!signaturePart || parts.filter(x => x.startsWith('v1=')).length !== 1) {
       throw new Error('Mercado Pago v1 signature not found');
     }
 
@@ -77,6 +84,7 @@ export class ValidateMercadoPagoWebhookService {
   }
 
   private safeCompare(valueA: string, valueB: string): boolean {
+    if (!/^[a-f0-9]{64}$/i.test(valueA)) return false;
     const bufferA = Buffer.from(valueA, 'hex');
     const bufferB = Buffer.from(valueB, 'hex');
 

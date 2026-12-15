@@ -315,6 +315,13 @@ export class PaymentWebhookEventsRepository
     const model = await this.prisma.paymentWebhookEvent.update({
       where: {
         unique_id: _id,
+        // Atomically claim only pending deliveries. Recover abandoned work after 15 minutes.
+        ...(data.status === 'processing' ? {
+          OR: [
+            {status: {in: ['received', 'failed']}},
+            {status: 'processing', updated_at: {lt: new Date(Date.now() - 900000)}},
+          ],
+        } : {}),
       },
       data: updateData,
     });

@@ -1,3 +1,4 @@
+import { initialPayment } from '../services/initial-payment';
 import {
   Injectable,
   ConflictException,
@@ -163,7 +164,21 @@ export class HostedOrdersRepository {
           orderBy: { id: 'desc' },
         })
       : null;
+    // Earliest paid invoice remains the attribution purchase after renewal or refund.
+    const firstInvoice = sub ? await this.db.subscriptionInvoice.findFirst({
+      where: { subscription_id: sub.unique_id, paid_at: { not: null } },
+      orderBy: [{ paid_at: 'asc' }, { id: 'asc' }],
+    }) : null;
+    const firstCharge = sub ? (firstInvoice?.payment_transaction_id
+      ? await this.db.paymentTransaction.findFirst({
+          where: { unique_id: firstInvoice.payment_transaction_id, office_id: officeId, client_id: clientId },
+          include: { refunds: true },
+        }) : null) : (tx ? await this.db.paymentTransaction.findFirst({
+          where: { unique_id: tx.unique_id, office_id: officeId, client_id: clientId },
+          include: { refunds: true },
+        }) : null);
     return {
+      initialPayment: initialPayment(firstCharge, (session.config as Record<string, unknown> | null)?.environment),
       checkoutSessionId: session.unique_id,
       transactionId: tx?.unique_id ?? null,
       subscriptionId: sub?.unique_id ?? null,

@@ -1246,3 +1246,27 @@ model PaymentRequest {
   @@index([status])
   @@map("payment_requests")
 }
+
+// One immutable client request per single-recipient PayPal payout.
+model PaymentPayout {
+  id Int @id @default(autoincrement())
+  unique_id String @unique @map("_id") @db.Char(36)
+  office_id String @db.Char(36)
+  client_id String @db.Char(36)
+  api_credential_id String @db.Char(36)
+  fingerprint String @db.Char(64)
+  receiver_ciphertext String @db.Text
+  environment String @db.VarChar(20)
+  currency String @db.VarChar(3)
+  amount_minor Int
+  fee_minor Int @default(0)
+  gateway_batch_id String? @unique @db.VarChar(100)
+  state String @default("created") @db.VarChar(30)
+  claimed_at DateTime?
+  checked_at DateTime?
+  changes_history Json
+  created_at DateTime @default(now())
+  updated_at DateTime @updatedAt
+  @@index([office_id, client_id, state])
+  @@map("payment_payouts")
+}

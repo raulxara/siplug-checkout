@@ -64,6 +64,8 @@ export class MixedBillingService {
       ['failed', 'rejected', 'expired', 'canceled'].includes(current.status);
     return {
       ...first,
+      // Mixed carts require attribution per charge; never report a partial cart as a full purchase.
+      initialPayment: null,
       amount: total,
       status:
         reversal ??

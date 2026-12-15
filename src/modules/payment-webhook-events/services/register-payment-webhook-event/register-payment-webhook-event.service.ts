@@ -22,6 +22,9 @@ export class RegisterPaymentWebhookEventService {
     });
 
     if (current !== null) {
+      if (current.metadata?.apiCredentialId !== dtoIn.metadata?.apiCredentialId) {
+        throw new Error('Webhook credential mismatch');
+      }
       return new RegisterPaymentWebhookEventDtoOut(
         current as unknown as Record<string, unknown>,
         true,
@@ -50,7 +53,10 @@ export class RegisterPaymentWebhookEventService {
       amount: dtoIn.amount,
       currency: dtoIn.currency,
 
-      headers: dtoIn.headers,
+      // Never persist replayable signatures, cookies or authorization headers.
+      headers: Object.fromEntries(Object.entries(dtoIn.headers ?? {}).filter(
+        ([name]) => ['content-type', 'x-request-id', 'paypal-transmission-id', 'paypal-transmission-time'].includes(name.toLowerCase()),
+      )),
       payload: dtoIn.payload,
       normalizedPayload: dtoIn.normalizedPayload,
       processingResult: null,

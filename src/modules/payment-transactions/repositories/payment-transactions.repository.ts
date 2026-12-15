@@ -1,3 +1,10 @@
+import { BuildChangesHistoryService } from '../../../common/services/changes-history/build-changes-history.service';
+import { BuildChangesHistoryDtoIn } from '../../../common/services/changes-history/dtos/build-changes-history.dto-in';
+import { NormalizedPaymentWebhookEventDto } from '../../payment-webhook-events/dtos/normalized-payment-webhook-event.dto';
+import {
+  isPayPalRefund,
+  paypalRefundTotal,
+} from '../services/paypal-refund-total';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { generateUniqueId } from '../../../common/utils/generate-unique-id.util';
@@ -10,10 +17,11 @@ import type {
 } from '../entities/payment-transactions-repository.interface';
 
 @Injectable()
-export class PaymentTransactionsRepository
-  implements IPaymentTransactionsRepository
-{
-  constructor(private readonly prisma: PrismaService) {}
+export class PaymentTransactionsRepository implements IPaymentTransactionsRepository {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly history: BuildChangesHistoryService,
+  ) {}
 
   async create(
     entity: PaymentTransactionEntity,
@@ -158,10 +166,7 @@ export class PaymentTransactionsRepository
       updateData.external_reference = String(data.external_reference);
     }
 
-    if (
-      data.idempotency_key !== undefined &&
-      data.idempotency_key !== null
-    ) {
+    if (data.idempotency_key !== undefined && data.idempotency_key !== null) {
       updateData.idempotency_key = String(data.idempotency_key);
     }
 
@@ -229,10 +234,7 @@ export class PaymentTransactionsRepository
         data.provider_response as Prisma.InputJsonValue;
     }
 
-    if (
-      data.gateway_response !== undefined &&
-      data.gateway_response !== null
-    ) {
+    if (data.gateway_response !== undefined && data.gateway_response !== null) {
       updateData.gateway_response =
         data.gateway_response as Prisma.InputJsonValue;
     }
@@ -308,6 +310,71 @@ export class PaymentTransactionsRepository
     return this.toRow(model);
   }
 
+  async applyPayPalRefund(
+    paymentId: string,
+    credentialId: string,
+    event: NormalizedPaymentWebhookEventDto,
+  ): Promise<PaymentTransactionRow> {
+    if (!isPayPalRefund(event)) throw new Error('PAYPAL_REFUND_EVENT_INVALID');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM payment_transactions WHERE _id = ${paymentId} FOR UPDATE`;
+      const p = await tx.paymentTransaction.findUnique({
+        where: { unique_id: paymentId },
+      });
+      if (!p || p.api_credential_id !== credentialId || !p.paid_at)
+        throw new Error('PAYPAL_REFUND_PAYMENT_MISMATCH');
+      const received = paypalRefundTotal(event, p);
+      const metadata = this.parseJsonObject(p.metadata) ?? {};
+      const previous = Number(metadata.paypalRefundedMinor ?? 0);
+      // Each event carries a cumulative total. Replay and late delivery never add it twice.
+      const total = Math.max(previous, received);
+      const terminal = ['chargeback', 'canceled'].includes(p.status);
+      const status = terminal
+        ? p.status
+        : total === p.amount || p.status === 'refunded'
+          ? 'refunded'
+          : 'partially_refunded';
+      if (received < previous || (received === previous && status === p.status))
+        return this.toRow(p);
+      const changes = this.history.exec(
+        new BuildChangesHistoryDtoIn({
+          currentChangesHistory: Array.isArray(p.changes_history)
+            ? (p.changes_history as any)
+            : [],
+          oldData: { status: p.status, paypalRefundedMinor: previous },
+          newData: { status, paypalRefundedMinor: total },
+          source: 'ApplyPayPalRefundService.verifiedWebhook',
+        }),
+      );
+      const response = this.parseJsonObject(p.provider_response) ?? {};
+      const updated = await tx.paymentTransaction.update({
+        where: { unique_id: paymentId },
+        data: {
+          status,
+          gateway_status: status,
+          process_status: 'gateway_' + status,
+          process_message: 'PayPal confirmed cumulative refund',
+          refunded_at:
+            status === 'refunded'
+              ? (p.refunded_at ?? new Date())
+              : p.refunded_at,
+          metadata: {
+            ...metadata,
+            paypalRefundedMinor: total,
+            paypalRefundCurrency: p.currency,
+            paypalRefundEventId: event.eventId,
+          } as Prisma.InputJsonValue,
+          provider_response: {
+            ...response,
+            latestWebhookPayload: event.rawPayload,
+          } as Prisma.InputJsonValue,
+          changes_history: changes.changesHistory as Prisma.InputJsonValue,
+        },
+      });
+      return this.toRow(updated);
+    });
+  }
+
   async findByUniqueId(_id: string): Promise<PaymentTransactionRow | null> {
     const model = await this.prisma.paymentTransaction.findUnique({
       where: {
@@ -343,9 +410,7 @@ export class PaymentTransactionsRepository
     return rows.map((row) => this.toRow(row));
   }
 
-  async getAllByOfficeId(
-    officeId: string,
-  ): Promise<PaymentTransactionRow[]> {
+  async getAllByOfficeId(officeId: string): Promise<PaymentTransactionRow[]> {
     const rows = await this.prisma.paymentTransaction.findMany({
       where: {
         office_id: officeId,

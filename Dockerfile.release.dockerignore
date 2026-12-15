@@ -1,0 +1,17 @@
+**
+!package.json
+!package-lock.json
+!prisma/
+prisma/**
+!prisma/schema.prisma
+!tsconfig*.json
+!src/
+!src/**
+**/.env*
+**/*.pem
+**/*.key
+**/*.private.env
+**/*.log
+**/*.sql
+**/*.sqlite*
+**/auth.json
