@@ -52,7 +52,11 @@ export class PaypalReconciliationRepository {
       },
       orderBy: { id: 'asc' },
       take: 21,
-      include: { refunds: true },
+      select: {
+        unique_id: true, status: true, currency: true, external_reference: true,
+        gateway_transaction_id: true, provider_response: true,
+        refunds: { select: { gateway_refund_id: true } },
+      },
     });
   }
   payout(d: ReconciliationDto, client: string) {

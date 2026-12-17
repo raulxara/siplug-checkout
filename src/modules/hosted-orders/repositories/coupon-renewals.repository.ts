@@ -10,7 +10,12 @@ export class CouponRenewalsRepository {
       },
       orderBy: { updated_at: 'asc' },
       take: 100,
-      include: { gateway: true, api_credential: true },
+      select: {
+        unique_id: true, config: true, external_reference: true, amount: true,
+        currency: true, office_id: true, client_id: true,
+        gateway: { select: { provider: true } },
+        api_credential: { select: { token: true } },
+      },
     });
   }
   subscription(officeId: string, clientId: string, reference: string) {
@@ -20,8 +25,10 @@ export class CouponRenewalsRepository {
         client_id: clientId,
         external_reference: reference,
       },
-      include: {
+      select: {
+        unique_id: true, gateway_subscription_id: true, status: true,
         invoices: {
+          select: { amount: true, currency: true },
           where: { status: 'paid' },
           orderBy: { id: 'asc' },
           take: 1,

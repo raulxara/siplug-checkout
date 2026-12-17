@@ -18,6 +18,7 @@ export class RestoreCouponRenewalsUseCase
     private readonly provider: MercadoPagoRenewalService,
   ) {}
   onModuleInit() {
+    if (process.env.SIPLUG_ROLE) return;
     this.timer = setInterval(() => {
       void this.exec().catch(() =>
         this.logger.error('Coupon renewal reconciliation failed'),
@@ -28,11 +29,12 @@ export class RestoreCouponRenewalsUseCase
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
   }
-  async exec() {
+  async exec(owned = () => true) {
     if (this.running) return;
     this.running = true;
     try {
       for (const session of await this.repo.pending()) {
+        if (!owned()) break;
         try {
           const config = session.config as Record<string, unknown>;
           const amount = config.renewalAmount;
@@ -58,6 +60,7 @@ export class RestoreCouponRenewalsUseCase
             ['canceled', 'expired', 'ended'].includes(subscription.status)
           )
             continue;
+          if (!owned()) return;
           await this.provider.restore({
             token: session.api_credential.token,
             subscriptionId: subscription.gateway_subscription_id,

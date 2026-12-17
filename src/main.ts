@@ -6,13 +6,24 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { RequestMethod } from '@nestjs/common';
 
+import { observeHttp } from './common/runtime';
+import { startReconciliation } from './common/reconciliation';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
+  const role = process.env.SIPLUG_ROLE;
+  if (role === 'reconciler') {
+    const context = await NestFactory.createApplicationContext(AppModule);
+    await startReconciliation(context);
+    return;
+  }
+  if (role && role !== 'api') throw new Error('Unknown checkout role');
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
   });
 
+  app.enableShutdownHooks();
+  app.use(observeHttp);
   app.disable('x-powered-by');
   app.set('trust proxy', false);
   app.use(apiBoundary(process.env, await connectRateLimiter(process.env)));

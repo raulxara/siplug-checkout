@@ -587,6 +587,8 @@ model PaymentTransaction {
   @@index([payment_type])
   @@index([status])
   @@index([process_status])
+  @@index([office_id, client_id, external_reference, api_credential_id, id], map: "sp_payment_reference")
+  @@index([status, created_at, updated_at], map: "sp_payment_reconcile")
   @@map("payment_transactions")
 }
 
@@ -678,6 +680,7 @@ model PaymentWebhookEvent {
   @@index([subscription_invoice_id])
   @@index([external_reference])
   @@index([status])
+  @@index([payment_transaction_id, provider, status, created_at], map: "sp_webhook_verified")
   @@map("payment_webhook_events")
 }
 
@@ -1082,6 +1085,7 @@ model Subscription {
   @@index([gateway_subscription_id])
   @@index([external_reference])
   @@index([status])
+  @@index([office_id, client_id, external_reference], map: "sp_subscription_lookup")
   @@map("subscriptions")
 }
 
@@ -1152,6 +1156,7 @@ model SubscriptionInvoice {
   @@index([payment_transaction_id])
   @@index([invoice_number])
   @@index([status])
+  @@index([subscription_id, status, id], map: "sp_first_paid_invoice")
   @@map("subscription_invoices")
 }
 

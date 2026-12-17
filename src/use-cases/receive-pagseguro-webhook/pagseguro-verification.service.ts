@@ -71,13 +71,13 @@ export class PagSeguroVerificationService {
     const id = typeof input.payload.id === 'string' ? input.payload.id : '';
     if (!ref && !id) throw new BadRequestException('PAGBANK_RESOURCE_REQUIRED');
     const rows = await this.db.paymentTransaction.findMany({where: {api_credential_id: c.unique_id, office_id: c.office_id, gateway_id: c.gateway_id,
-      OR: [{external_reference: ref || '__missing__'}, {gateway_transaction_id: id || '__missing__'}]}, take: 2});
+      OR: [{external_reference: ref || '__missing__'}, {gateway_transaction_id: id || '__missing__'}]}, select: {status: true, unique_id: true}, take: 2});
     if (rows.length !== 1) throw new UnauthorizedException('PAGBANK_RESOURCE_MISMATCH');
     // A replay may only reuse a processed API-confirmed payment with the same resource IDs.
     if (rows[0].status === 'paid') {
       const previous = await this.db.paymentWebhookEvent.findFirst({where: {
         provider: 'pagseguro', payment_transaction_id: rows[0].unique_id, status: 'processed',
-      }, orderBy: {created_at: 'desc'}});
+      }, select: {metadata: true, payload: true}, orderBy: {created_at: 'desc'}});
       const metadata = previous?.metadata as Record<string, unknown> | null;
       const cached = previous?.payload as Record<string, any> | null;
       const incomingCharges = input.payload.charges;

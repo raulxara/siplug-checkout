@@ -22,13 +22,13 @@ export class SubscriptionRenewalsRepository {
         : event.gatewayInvoiceId;
     if (!invoiceKey) return null;
     const webhook = await this.db.paymentWebhookEvent.findUnique({
-      where: { unique_id: eventId },
+      where: { unique_id: eventId }, select: { metadata: true },
     });
     const credentialId = (webhook?.metadata as Record<string, unknown> | null)
       ?.apiCredentialId;
     if (typeof credentialId !== 'string') return null;
     const credential = await this.db.apiCredential.findUnique({
-      where: { unique_id: credentialId },
+      where: { unique_id: credentialId }, select: { office_id: true },
     });
     if (!credential?.office_id) return null;
     const officeId = credential.office_id;
