@@ -16,6 +16,7 @@ import { RegisterPaymentWebhookEventDtoIn } from '../../modules/payment-webhook-
 import { RegisterPaymentWebhookEventService } from '../../modules/payment-webhook-events/services/register-payment-webhook-event/register-payment-webhook-event.service';
 
 import { ProcessPaymentWebhookEventDtoIn } from '../process-payment-webhook-event/dtos/process-payment-webhook-event.dto-in';
+import { WebhookProcessingConflict, WebhookCompleted } from '../../modules/payment-webhook-events/services/mark-payment-webhook-event-as-processing/mark-payment-webhook-event-as-processing.service';
 import { ProcessPaymentWebhookEventUseCase } from '../process-payment-webhook-event/process-payment-webhook-event.use-case';
 
 import { CapturePayPalOrderReturnDtoIn } from './dtos/capture-paypal-order-return.dto-in';
@@ -101,6 +102,7 @@ export class CapturePayPalOrderReturnUseCase {
         providerResponse: captureBody,
       });
     } catch (error) {
+      if (error instanceof WebhookProcessingConflict) throw error;
       await this.handleUseCaseExceptionService.exec(
         new HandleUseCaseExceptionDtoIn({
           useCase: 'CapturePayPalOrderReturnUseCase',
@@ -167,6 +169,7 @@ export class CapturePayPalOrderReturnUseCase {
         providerResponse: null,
       });
     } catch (error) {
+      if (error instanceof WebhookProcessingConflict) throw error;
       await this.handleUseCaseExceptionService.exec(
         new HandleUseCaseExceptionDtoIn({
           useCase: 'CapturePayPalOrderReturnUseCase.execCancel',
@@ -257,12 +260,20 @@ export class CapturePayPalOrderReturnUseCase {
       throw new Error('paymentWebhookEvent._id is required');
     }
 
-    const processedDtoOut = await this.processPaymentWebhookEventUseCase.exec(
-      new ProcessPaymentWebhookEventDtoIn({
-        paymentWebhookEventId,
-        normalizedEvent,
-      }),
-    );
+    let processedDtoOut;
+    try {
+      processedDtoOut = await this.processPaymentWebhookEventUseCase.exec(
+        new ProcessPaymentWebhookEventDtoIn({
+          paymentWebhookEventId,
+          normalizedEvent,
+        }),
+      );
+    } catch (error) {
+      if (!(error instanceof WebhookCompleted)) throw error;
+      return new CapturePayPalOrderReturnDtoOut(
+        {...error.row}, null, {ignored: true, reason: error.message}, params.providerResponse, true,
+      );
+    }
 
     return new CapturePayPalOrderReturnDtoOut(
       processedDtoOut.paymentWebhookEvent,

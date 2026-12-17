@@ -137,14 +137,15 @@ describe("provider verification", () => {
     ).resolves.toMatchObject({ wasAlreadyRegistered: true });
   });
   it("claims the event in the update condition, not just the initial read", async () => {
-    const update = jest.fn().mockRejectedValue(new Error("already claimed"));
+    const updateMany = jest.fn().mockResolvedValue({ count: 0 });
     const repo = new PaymentWebhookEventsRepository({
-      paymentWebhookEvent: { update },
+      paymentWebhookEvent: { updateMany },
     } as any);
     await expect(
       repo.updateByUniqueId("id", { status: "processing" }),
-    ).rejects.toThrow();
-    const where = update.mock.calls[0][0].where;
+    ).rejects.toThrow("Webhook claim lost");
+    const where = updateMany.mock.calls[0][0].where;
+    expect(where.unique_id).toBe("id");
     expect(where.OR[0].status.in).toEqual(["received", "failed"]);
     expect(where.OR[1].updated_at.lt.getTime()).toBeLessThan(Date.now());
   });

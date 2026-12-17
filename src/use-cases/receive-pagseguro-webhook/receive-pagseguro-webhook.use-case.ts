@@ -19,6 +19,7 @@ import { RegisterPaymentWebhookEventDtoIn } from '../../modules/payment-webhook-
 import { RegisterPaymentWebhookEventService } from '../../modules/payment-webhook-events/services/register-payment-webhook-event/register-payment-webhook-event.service';
 
 import { ProcessPaymentWebhookEventDtoIn } from '../process-payment-webhook-event/dtos/process-payment-webhook-event.dto-in';
+import { WebhookProcessingConflict, WebhookCompleted } from '../../modules/payment-webhook-events/services/mark-payment-webhook-event-as-processing/mark-payment-webhook-event-as-processing.service';
 import { ProcessPaymentWebhookEventUseCase } from '../process-payment-webhook-event/process-payment-webhook-event.use-case';
 
 import { ReceivePagSeguroWebhookDtoIn } from './dtos/receive-pagseguro-webhook.dto-in';
@@ -207,13 +208,21 @@ export class ReceivePagSeguroWebhookUseCase {
           throw new Error('paymentWebhookEvent._id is required');
         }
 
-        const paymentProcessedDtoOut =
-          await this.processPaymentWebhookEventUseCase.exec(
-            new ProcessPaymentWebhookEventDtoIn({
-              paymentWebhookEventId,
-              normalizedEvent: eventToProcess,
-            }),
-          );
+        let paymentProcessedDtoOut;
+        try {
+          paymentProcessedDtoOut =
+            await this.processPaymentWebhookEventUseCase.exec(
+              new ProcessPaymentWebhookEventDtoIn({
+                paymentWebhookEventId,
+                normalizedEvent: eventToProcess,
+              }),
+            );
+        } catch (error) {
+          if (!(error instanceof WebhookCompleted)) throw error;
+          processedEffects.push({ignored: true, reason: error.message, eventId: eventToProcess.eventId});
+          wasAlreadyRegistered = true;
+          continue;
+        }
 
         const subscriptionProcessedDtoOut =
           await this.processSubscriptionWebhookEventUseCase.exec(
@@ -261,6 +270,7 @@ export class ReceivePagSeguroWebhookUseCase {
         wasAlreadyRegistered,
       );
     } catch (error) {
+      if (error instanceof WebhookProcessingConflict) throw error;
       await this.handleUseCaseExceptionService.exec(
         new HandleUseCaseExceptionDtoIn({
           useCase: 'ReceivePagSeguroWebhookUseCase',

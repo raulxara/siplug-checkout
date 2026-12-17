@@ -44,6 +44,12 @@ export type PaymentWebhookEventRow = {
   updatedAt: string | null;
 };
 
+export class WebhookClaimLost extends Error {
+  constructor() {
+    super('Webhook claim lost');
+  }
+}
+
 export interface IPaymentWebhookEventsRepository {
   create(entity: PaymentWebhookEventEntity): Promise<PaymentWebhookEventEntity>;
 

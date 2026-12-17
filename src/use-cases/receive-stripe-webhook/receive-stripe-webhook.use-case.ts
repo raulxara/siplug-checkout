@@ -17,6 +17,7 @@ import { RegisterPaymentWebhookEventDtoIn } from '../../modules/payment-webhook-
 import { RegisterPaymentWebhookEventService } from '../../modules/payment-webhook-events/services/register-payment-webhook-event/register-payment-webhook-event.service';
 
 import { ProcessPaymentWebhookEventDtoIn } from '../process-payment-webhook-event/dtos/process-payment-webhook-event.dto-in';
+import { WebhookProcessingConflict, WebhookCompleted } from '../../modules/payment-webhook-events/services/mark-payment-webhook-event-as-processing/mark-payment-webhook-event-as-processing.service';
 import { ProcessPaymentWebhookEventUseCase } from '../process-payment-webhook-event/process-payment-webhook-event.use-case';
 
 import { ReceiveStripeWebhookDtoIn } from './dtos/receive-stripe-webhook.dto-in';
@@ -177,6 +178,12 @@ export class ReceiveStripeWebhookUseCase {
         registeredDtoOut.wasAlreadyRegistered,
       );
     } catch (error) {
+      if (error instanceof WebhookProcessingConflict) throw error;
+      if (error instanceof WebhookCompleted) {
+        return new ReceiveStripeWebhookDtoOut(
+          {...error.row}, null, {ignored: true, reason: error.message}, true,
+        );
+      }
       await this.handleUseCaseExceptionService.exec(
         new HandleUseCaseExceptionDtoIn({
           useCase: 'ReceiveStripeWebhookUseCase',

@@ -5,6 +5,7 @@ import { generateUniqueId } from '../../../common/utils/generate-unique-id.util'
 import { formatDateTime } from '../../../common/utils/format-date-time.util';
 import { PrismaService } from '../../../infra/database/prisma/prisma.service';
 import { PaymentWebhookEventEntity } from '../entities/payment-webhook-event.entity';
+import { WebhookClaimLost } from '../entities/payment-webhook-events-repository.interface';
 import type {
   IPaymentWebhookEventsRepository,
   PaymentWebhookEventRow,
@@ -312,17 +313,28 @@ export class PaymentWebhookEventsRepository
       updateData.status = String(data.status);
     }
 
-    const model = await this.prisma.paymentWebhookEvent.update({
-      where: {
-        unique_id: _id,
-        // Atomically claim only pending deliveries. Recover abandoned work after 15 minutes.
-        ...(data.status === 'processing' ? {
+    if (data.status === 'processing') {
+      // MySQL update() can resolve a predicate to IDs before writing. Require
+      // an affected row from one conditional UPDATE before any payment effect.
+      const now = new Date();
+      const { count } = await this.prisma.paymentWebhookEvent.updateMany({
+        where: {
+          unique_id: _id,
           OR: [
-            {status: {in: ['received', 'failed']}},
-            {status: 'processing', updated_at: {lt: new Date(Date.now() - 900000)}},
+            { status: { in: ['received', 'failed'] } },
+            { status: 'processing', updated_at: { lt: new Date(now.getTime() - 900000) } },
           ],
-        } : {}),
-      },
+        },
+        data: { status: 'processing', changes_history: updateData.changes_history, updated_at: now },
+      });
+      if (count !== 1) throw new WebhookClaimLost();
+      const claimed = await this.findByUniqueId(_id);
+      if (!claimed || claimed.status !== 'processing') throw new WebhookClaimLost();
+      return claimed;
+    }
+
+    const model = await this.prisma.paymentWebhookEvent.update({
+      where: { unique_id: _id },
       data: updateData,
     });
 
